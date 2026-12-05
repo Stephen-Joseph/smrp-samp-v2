@@ -4,6 +4,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val smrpGame = findProject(":smrp_game")
+if (smrpGame != null) {
+    dependencies { add("implementation", smrpGame) }
+}
+
 android {
     namespace = "com.athloncity.athlon_launcher"
     compileSdk = flutter.compileSdkVersion
@@ -12,6 +17,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    if (smrpGame != null) {
+        packaging.jniLibs.useLegacyPackaging = true
+        // ShadowHook is seen both through Prefab and through its Android library.
+        packaging.jniLibs.pickFirsts.add("**/libshadowhook.so")
     }
 
     defaultConfig {

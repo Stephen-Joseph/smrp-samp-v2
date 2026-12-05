@@ -33,6 +33,26 @@ The APK is at `launcher/build/app/outputs/flutter-apk/app-debug.apk` relative to
 
 [Android Studio system requirements](https://developer.android.com/studio/install) · [Flutter Android setup](https://docs.flutter.dev/platform-integration/android/setup)
 
+## Build Athlon City with the SMRP client
+
+The optional ARM64 game module uses the multiplayer source from the [SMRP Android project](https://github.com/Stephen-Joseph/smrp-samp-mobile), tested for integration against commit `9b99fef7ea41ec81f2280f4c1fbb2e06ff6a0714`. Athlon City's Flutter launcher opens the game activity in the same APK. The game reads the server, port, and nickname from `SAMP/settings.ini` in its private cache directory.
+
+Use a checkout of your SMRP client and a local runtime directory that you have permission to package in your build. Put the authorized APK assets under `assets/`, including the runtime's `assetfile.txt`, and the matching ARM64 runtime libraries under `jniLibs/arm64-v8a/`. Keep the runtime directory outside Git. The game-cache ZIP is a separate file selected on the phone after install.
+
+From the `launcher` folder on Linux or macOS:
+
+```sh
+export ORG_GRADLE_PROJECT_smrpClientDir=/absolute/path/to/smrp-samp-mobile
+export ORG_GRADLE_PROJECT_smrpRuntimeDir=/absolute/path/to/authorized-runtime
+flutter build apk --debug --split-per-abi --target-platform android-arm64
+```
+
+On Windows PowerShell, use `$env:ORG_GRADLE_PROJECT_smrpClientDir = 'C:\path\to\smrp-samp-mobile'` and the equivalent `$env:ORG_GRADLE_PROJECT_smrpRuntimeDir` setting before running Flutter. The APK is at `build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk` relative to the launcher folder.
+
+Install the APK on an ARM64 Android phone. Add your server in **Server settings**, tap **Join server**, and select the SMRP game-cache ZIP when prompted. The ZIP can have the game folders directly at its root or under a single `files/` directory. When the files finish importing, enter your nickname and tap **Play**.
+
+To compile the SMRP client and verify the integration without bundling the game runtime, leave `smrpRuntimeDir` unset. The **Android APK** workflow can also build this development package when run manually with **Build the ARM64 development APK with the SMRP client** enabled. That package verifies the build and shows the runtime requirement on **Join server**.
+
 ## Run the standalone open.mp playtest
 
 1. Extract an [open.mp server release](https://github.com/openmultiplayer/open.mp/releases) for your host. The demo targets open.mp **1.6.7.3218** and uses the open.mp Pawn include bundled in that release.

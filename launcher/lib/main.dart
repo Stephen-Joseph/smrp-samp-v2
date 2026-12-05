@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'server.dart';
@@ -12,6 +13,8 @@ const _outline = Color(0xFF2C3034);
 const _amber = Color(0xFFFFAE60);
 const _muted = Color(0xFFAAB1B7);
 const _green = Color(0xFF84D9A2);
+const _smrpGame = MethodChannel('athloncity/smrp_game');
+final _validNickname = RegExp(r'^[A-Za-z0-9_.$@=()\[\]]{3,24}$');
 
 void main() => runApp(const LauncherApp());
 
@@ -70,6 +73,7 @@ class _LauncherHomeState extends State<LauncherHome> {
   var _settings = const ServerSettings(host: '', port: 7777, clientScheme: '');
   ServerInfo? _info;
   bool _checking = false;
+  bool _joining = false;
   int _request = 0;
 
   @override
@@ -131,6 +135,107 @@ class _LauncherHomeState extends State<LauncherHome> {
   }
 
   Future<void> _join() async {
+    if (_joining) return;
+    setState(() => _joining = true);
+    try {
+      final status = await _smrpGame.invokeMethod<String>('status');
+      if (!mounted) return;
+      switch (status) {
+        case 'runtimeRequired':
+          _notice('This build needs the SMRP game runtime.');
+        case 'cacheRequired':
+          final imported = await _importGameFiles();
+          if (imported && mounted) await _playEmbedded();
+        case 'ready':
+          await _playEmbedded();
+        default:
+          await _joinExternal();
+      }
+    } on MissingPluginException {
+      if (mounted) await _joinExternal();
+    } on PlatformException catch (error) {
+      if (mounted) _notice(error.message ?? 'Could not open the game.');
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
+  Future<bool> _importGameFiles() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import SMRP game files'),
+        content: const Text('Select your SMRP game-cache ZIP from this phone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Select ZIP'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+    _notice('Keep Athlon City open while the game files import.');
+    final imported = await _smrpGame.invokeMethod<bool>('importCache') ?? false;
+    if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    return imported;
+  }
+
+  Future<void> _playEmbedded() async {
+    final prefs = SharedPreferencesAsync();
+    var nickname = await prefs.getString('player_nickname') ?? '';
+    if (!mounted) return;
+    final form = GlobalKey<FormState>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        void play() {
+          if (form.currentState?.validate() == true) {
+            Navigator.of(context).pop(true);
+          }
+        }
+
+        return AlertDialog(
+          title: const Text('Enter your nickname'),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              initialValue: nickname,
+              autocorrect: false,
+              textInputAction: TextInputAction.go,
+              decoration: const InputDecoration(labelText: 'Nickname'),
+              onChanged: (value) => nickname = value.trim(),
+              validator: (value) => _validNickname.hasMatch(value?.trim() ?? '')
+                  ? null
+                  : 'Use 3–24 SA-MP nickname characters.',
+              onFieldSubmitted: (_) => play(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: play, child: const Text('Play')),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+
+    await prefs.setString('player_nickname', nickname);
+    await _smrpGame.invokeMethod<void>('play', {
+      'host': _settings.host,
+      'port': _settings.port,
+      'nickname': nickname,
+    });
+  }
+
+  Future<void> _joinExternal() async {
     final uri = _settings.joinUri;
     if (uri != null) {
       try {
@@ -212,6 +317,7 @@ class _LauncherHomeState extends State<LauncherHome> {
                 onRefresh: _refresh,
                 onEdit: _edit,
                 onCopy: _copy,
+                joining: _joining,
                 onJoin: _join,
               ),
               const SizedBox(height: 24),
@@ -347,6 +453,7 @@ class _ServerPanel extends StatelessWidget {
     required this.onRefresh,
     required this.onEdit,
     required this.onCopy,
+    required this.joining,
     required this.onJoin,
   });
 
@@ -356,6 +463,7 @@ class _ServerPanel extends StatelessWidget {
   final VoidCallback onRefresh;
   final VoidCallback onEdit;
   final VoidCallback onCopy;
+  final bool joining;
   final VoidCallback onJoin;
 
   @override
@@ -435,9 +543,9 @@ class _ServerPanel extends StatelessWidget {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: onJoin,
+                      onPressed: joining ? null : onJoin,
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('Join server'),
+                      label: Text(joining ? 'Please wait…' : 'Join server'),
                     ),
                   ),
                   const SizedBox(width: 10),

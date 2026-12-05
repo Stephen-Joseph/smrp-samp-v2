@@ -11,6 +11,11 @@ on:
       - launcher/**
       - .github/workflows/android-apk.yml
   workflow_dispatch:
+    inputs:
+      smrp_client:
+        description: Build the ARM64 development APK with the SMRP client
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +30,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Check out SMRP native client source
+        if: inputs.smrp_client
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Stephen-Joseph/smrp-samp-mobile
+          ref: 9b99fef7ea41ec81f2280f4c1fbb2e06ff6a0714
+          path: smrp-client
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /app/src/main/cpp/
+            /app/src/main/java/
+            /app/src/main/res/
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -39,10 +57,25 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
-      - run: flutter build apk --debug --no-pub
+      - name: Build the launcher APK
+        if: '!inputs.smrp_client'
+        run: flutter build apk --debug --no-pub
+      - name: Build the SMRP development APK
+        if: inputs.smrp_client
+        env:
+          ORG_GRADLE_PROJECT_smrpClientDir: ${{ github.workspace }}/smrp-client
+        run: flutter build apk --debug --split-per-abi --target-platform android-arm64 --no-pub
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: '!inputs.smrp_client'
         with:
           name: athlon-city-debug-apk
           path: launcher/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.smrp_client
+        with:
+          name: athlon-city-smrp-development
+          path: launcher/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 14
