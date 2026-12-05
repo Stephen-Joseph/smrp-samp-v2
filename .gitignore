@@ -1,0 +1,6 @@
+/server/config.json
+*.amx
+*.apk
+*.aab
+*.jks
+*.keystore

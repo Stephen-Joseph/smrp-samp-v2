@@ -1,0 +1,16 @@
+{
+  "name": "Athlon City | Development",
+  "language": "English",
+  "announce": false,
+  "enable_query": true,
+  "max_players": 24,
+  "network": {
+    "port": 7777
+  },
+  "pawn": {
+    "main_scripts": ["athlon_demo 1"]
+  },
+  "rcon": {
+    "enable": false
+  }
+}
